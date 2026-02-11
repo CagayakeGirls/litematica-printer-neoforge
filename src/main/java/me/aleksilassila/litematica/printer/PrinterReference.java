@@ -4,6 +4,7 @@ import fi.dy.masa.malilib.util.StringUtils;
 import net.minecraft.MinecraftVersion;
 
 public class PrinterReference {
+    public static final String ID = "forgematica_printer";
     public static final String MOD_ID = "litematica_printer";
     public static final String MOD_KEY = "litematica-printer"; // For lang files since they shouldn't use a '_'
     public static final String MOD_NAME = "Litematica Printer";

@@ -1,13 +1,12 @@
 plugins {
-	id 'fabric-loom' version '1.7-SNAPSHOT'
+	id 'team.cagayakegirls.scripts'
+	id 'dev.architectury.loom'
 	id 'maven-publish'
+	alias(libs.plugins.modpublisher)
 }
 
-//sourceCompatibility = JavaVersion.VERSION_21
-//targetCompatibility = JavaVersion.VERSION_21
-
-archivesBaseName = project.mod_id + '-' + project.minecraft_version
-version = project.mod_version
+base.archivesName = project.mod_id
+version = "${project.mod_version}+mc${project.minecraft_version}"
 group = project.maven_group
 
 repositories {
@@ -18,29 +17,41 @@ repositories {
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.mappings_version}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
+	mappings extraMappings.yarnWithPatch(project.mappings_version, "1.21+build.4")
+	neoForge "net.neoforged:neoforge:${project.neoforge_version}"
 	implementation "com.google.code.findbugs:jsr305:3.0.2"
 
-	// Fabric API. This is technically optional, but you probably want it anyway.
-	//modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-
-//	modImplementation "curse.maven:litematica-${project.minecraft_version_out}-308892:${project.litematica_fileid}"
-//	modImplementation "curse.maven:malilib-${project.minecraft_version_out}-303119:${project.malilib_fileid}"
-
-	//modImplementation "fi.dy.masa.malilib:malilib-fabric-${project.minecraft_version_out}:${project.malilib_version}"
-	modImplementation "com.github.sakura-ryoko:malilib:${project.malilib_version}"
-	modImplementation "com.github.sakura-ryoko:litematica:${project.litematica_version}"
-
-	modCompileOnly "com.terraformersmc:modmenu:${project.mod_menu_version}"
+	modImplementation "team.cagayakegirls.mafglib:mafglib:${project.malilib_version}"
+	modImplementation "team.cagayakegirls.forgematica:forgematica:${project.litematica_version}"
 }
 
-processResources {
-	inputs.property "version", project.version
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+	var replaceProperties = [
+			mafglib_version_range  : libs.versions.range.mafglib.get(),
+			forgematica_version_range: libs.versions.range.forgematica.get(),
+			minecraft_version_range: libs.versions.range.game.get(),
+			neoforge_version_range : libs.versions.range.neoforge.get(),
+			fml_version_range      : libs.versions.range.fml.get(),
+			mod_id                 : mod_id,
+			mod_name               : archives_base_name,
+			mod_version            : "${project.version}",
+			mod_link               : libs.versions.mod.link.get()
+	]
+	inputs.properties replaceProperties
+	expand replaceProperties
+	from "src/main/templates"
+	into "build/generated/sources/modMetadata"
+}
 
-	filesMatching("fabric.mod.json") {
-		expand "version": project.version
-	}
+sourceSets.main.resources {
+	srcDir generateModMetadata
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
+
+	withSourcesJar()
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -51,4 +62,49 @@ jar {
 	from("LICENSE") {
 		rename { "${it}_${project.archivesBaseName}"}
 	}
+}
+
+tasks.publish.dependsOn build
+publishing {
+	publications {
+		mavenJava(MavenPublication) {
+			// How to introduce archivesName here without it breaking?
+			artifactId = base.archivesName.get()
+
+			// add all the jars that should be included when publishing to maven
+			//artifact(jar)             { builtBy remapJar }
+			from components.java
+		}
+	}
+
+	repositories {
+		maven {
+			name = "KTTMaven"
+			url = "https://maven.kessokuteatime.work/releases"
+
+			credentials {
+				username = System.getenv("KTT_MAVEN_USERNAME")
+				password = System.getenv("KTT_MAVEN_TOKEN")
+			}
+		}
+	}
+}
+
+publisher {
+	apiKeys {
+		modrinth System.getenv("MODRINTH_TOKEN")
+		curseforge System.getenv("CURSEFORGE_TOKEN")
+	}
+
+	setCurseID("${libs.versions.platformId.curseforge.get()}")
+	setModrinthID("${libs.versions.platformId.modrinth.get()}")
+	setVersionType("${libs.versions.version.type.get()}")
+	setChangelog(file("CHANGELOG.md").getText("UTF-8"))
+	setProjectVersion("${project.version}")
+	setDisplayName("${project.version}")
+	setGameVersions("1.21.1")
+	setLoaders(loom.platform.get().id())
+	setCurseEnvironment("${libs.versions.version.env.get()}")
+	setArtifact(remapJar)
+	addAdditionalFile(sourcesJar)
 }

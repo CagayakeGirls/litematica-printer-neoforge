@@ -9,6 +9,6 @@ public class ReleaseShiftAction extends Action {
     public void send(MinecraftClient client, ClientPlayerEntity player) {
         player.input.sneaking = false;
         player.networkHandler
-                .sendPacket(new ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.RELEASE_SHIFT_KEY));
+                .send(new ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.RELEASE_SHIFT_KEY));
     }
 }
