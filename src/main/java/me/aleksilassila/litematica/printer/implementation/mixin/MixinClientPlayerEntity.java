@@ -89,7 +89,7 @@ public class MixinClientPlayerEntity extends AbstractClientPlayerEntity {
                     signBlockEntity.getText(front).getMessage(1, false).getString(),
                     signBlockEntity.getText(front).getMessage(2, false).getString(),
                     signBlockEntity.getText(front).getMessage(3, false).getString());
-            this.networkHandler.sendPacket(packet);
+            this.networkHandler.send(packet);
             ci.cancel();
         });
     }

@@ -1,20 +1,24 @@
 plugins {
-    id("fabric-loom").version("1.8-SNAPSHOT")
+    id("team.cagayakegirls.scripts")
+    id("dev.architectury.loom")
     id("maven-publish")
+    alias(libs.plugins.modpublisher)
 }
 
 val minecraft_version: String by project
 val mappings_version: String by project
-val fabric_loader_version: String by project
-val fabric_api_version: String by project
+val neoforge_version: String by project
 val malilib_version: String by project
-//val litematica_projectid: String by project
-//val litematica_fileid: String by project
 val litematica_version: String by project
-val mod_menu_version: String by project
 
+val mod_id: String by project
 val archives_base_name: String by project
 val mod_version: String by project
+val maven_group: String by project
+
+base.archivesName = archives_base_name
+version = "${mod_version}+mc${minecraft_version}"
+group = maven_group
 
 java {
     withSourcesJar()
@@ -34,42 +38,83 @@ repositories {
 
 dependencies {
     minecraft("com.mojang:minecraft:${minecraft_version}")
-    mappings("net.fabricmc:yarn:${mappings_version}:v2")
+    mappings(extraMappings.yarnWithPatch(mappings_version, "1.21+build.4"))
     implementation("com.google.code.findbugs:jsr305:3.0.2")
 
-    modImplementation("net.fabricmc:fabric-loader:${fabric_loader_version}")
-    modImplementation("net.fabricmc.fabric-api:fabric-api:${fabric_api_version}")
-    //modImplementation("fi.dy.masa.malilib:malilib-fabric-${malilib_version}")
-    //modImplementation("curse.maven:litematica-${litematica_projectid}:${litematica_fileid}")
+    neoForge("net.neoforged:neoforge:${neoforge_version}")
 
-    // Sakura's Jitpack
-    modImplementation("com.github.sakura-ryoko:malilib:${malilib_version}")
-    modImplementation("com.github.sakura-ryoko:litematica:${litematica_version}")
-
-    // For Mod Menu display
-    modCompileOnly("com.terraformersmc:modmenu:${mod_menu_version}")
+    modImplementation("team.cagayakegirls.mafglib:mafglib:${malilib_version}")
+    modImplementation("team.cagayakegirls.forgematica:forgematica:${litematica_version}")
 }
 
-tasks.withType<ProcessResources> {
-    inputs.property("version", mod_version)
+var generateModMetadata = tasks.register<ProcessResources>("generateModMetadata") {
+    var replaceProperties = mapOf(
+        "mafglib_version_range" to libs.versions.range.mafglib.get(),
+        "forgematica_version_range" to libs.versions.range.forgematica.get(),
+        "minecraft_version_range" to libs.versions.range.game.get(),
+        "neoforge_version_range" to libs.versions.range.neoforge.get(),
+        "fml_version_range" to libs.versions.range.fml.get(),
+        "mod_id" to mod_id,
+        "mod_name" to archives_base_name,
+        "mod_version" to "${project.version}",
+        "mod_link" to libs.versions.mod.link.get()
+    )
 
-    filesMatching("fabric.mod.json") {
-        expand(mapOf("version" to mod_version))
+    inputs.properties(replaceProperties)
+    expand(replaceProperties)
+    from("src/main/templates")
+    into("build/generated/sources/modMetadata")
+}
+
+sourceSets.main.get().resources.srcDir(generateModMetadata)
+
+tasks.withType<JavaCompile> {
+    options.release.set(21)
+}
+
+tasks.jar {
+    from("LICENSE") {
+        rename { "${it}_${archives_base_name}"}
     }
 }
 
-tasks.register("copyJar") {
-    // Specify that this task runs after the 'build' task
-    dependsOn("build")
+publishing {
+    publications {
+        register<MavenPublication>("mavenJava") {
+            artifactId = base.archivesName.get()
 
-    // Specify the task's action
-    doLast {
-        val destination = file("build/${archives_base_name}-${minecraft_version}-${mod_version}.jar")
-        file("build/libs/litematica-printer.jar").copyTo(destination, true)
-        println("Copied output to ${destination.absolutePath}")
+            from(components["java"])
+        }
+    }
+
+    repositories {
+        maven {
+            name = "KTTMaven"
+            url = uri("https://maven.kessokuteatime.work/releases")
+
+            credentials {
+                username = System.getenv("KTT_MAVEN_USERNAME")
+                password = System.getenv("KTT_MAVEN_TOKEN")
+            }
+        }
     }
 }
 
-tasks.build {
-    finalizedBy("copyJar")
+publisher {
+    apiKeys {
+        modrinth(System.getenv("MODRINTH_TOKEN"))
+        curseforge(System.getenv("CURSEFORGE_TOKEN"))
+    }
+
+    curseID = "${libs.versions.platformId.curseforge.get()}"
+    modrinthID = "${libs.versions.platformId.modrinth.get()}"
+    versionType = "${libs.versions.version.type.get()}"
+    changelog = file("CHANGELOG.md").readText(Charsets.UTF_8)
+    projectVersion = "${project.version}"
+    displayName = "${project.version}"
+    gameVersions = listOf(minecraft_version)
+    loaders = listOf(loom.platform.get().id())
+    curseEnvironment = "${libs.versions.version.env.get()}"
+    artifact.set(tasks.remapJar)
+    addAdditionalFile(tasks.remapSourcesJar)
 }
